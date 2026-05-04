@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>轮足机器人实时监控系统 - 稳定增强版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+
+    <style>
+        body { background-color: #0f172a; color: white; margin: 0; overflow: hidden; }
+        .glass-card { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; }
+        #three-container { cursor: grab; transition: border 0.3s; position: relative; overflow: hidden; }
+        #three-container:active { cursor: grabbing; }
+        #detailModal { backdrop-filter: blur(20px); transition: opacity 0.3s; }
+        .font-mono { font-family: 'Consolas', 'Courier New', monospace; }
+        .btn-active { transform: scale(0.95); opacity: 0.8; }
+
+        /* 终端打字机效果 */
+        .terminal-log {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+            color: #10b981;
+            text-shadow: 0 0 2px rgba(16, 185, 129, 0.5);
+        }
+    </style>
+</head>
+<body class="p-4 font-sans text-slate-200">
+    <div class="grid grid-cols-12 gap-4 h-[95vh]">
+        <div class="col-span-8 glass-card p-4 flex flex-col min-h-[400px]">
+            <h3 class="text-blue-400 font-bold mb-2 flex items-center">
+                <span class="mr-2">📍</span> 实时运动轨迹 (里程计)
+            </h3>
+            <div id="trackChart" class="flex-1 w-full rounded-lg bg-slate-900/50" style="min-height: 300px;"></div>
+        </div>
+
+        <div class="col-span-4 flex flex-col gap-4 overflow-y-auto pr-1">
+
+            <div id="three-container" class="glass-card p-4 h-64 shrink-0 border-b-2 border-transparent hover:border-blue-500/50">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-blue-400 font-bold text-sm">3D 实时姿态</span>
+                    <button onclick="openDetailModal()" class="text-[10px] bg-blue-500/20 px-2 py-1 rounded text-blue-300 hover:bg-blue-500/40">历史曲线</button>
+                </div>
+                <div id="robot-3d" class="w-full h-40 rounded-lg bg-black/20"></div>
+                <div class="mt-2 flex justify-around text-xs font-mono">
+                    <div>P: <span id="val-p" class="text-purple-400">0.0</span>°</div>
+                    <div>R: <span id="val-r" class="text-purple-400">0.0</span>°</div>
+                    <div>Y: <span id="val-y" class="text-purple-400">0.0</span>°</div>
+                </div>
+            </div>
+
+            <div class="glass-card p-4 shrink-0 border-l-2 border-green-500/50">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-green-400 font-bold text-sm">🎤 机体听觉 (INMP441)</h3>
+                    <span id="mic-db-val" class="text-[10px] text-gray-400 font-mono">0 (Raw)</span>
+                </div>
+                <div class="bg-slate-900/50 rounded p-2 mb-2">
+                    <div class="text-[10px] text-gray-500 mb-1">实时声浪 (Volume)</div>
+                    <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden">
+                        <div id="mic-progress" class="h-full bg-gradient-to-r from-green-500 to-red-500 w-0 transition-all duration-75"></div>
+                    </div>
+                </div>
+                <div class="bg-black/40 rounded p-2 h-24 overflow-y-auto terminal-log border border-white/5" id="stt-terminal">
+                    <div class="opacity-50">> 等待语音输入...</div>
+                </div>
+            </div>
+
+            <div class="glass-card p-4 shrink-0">
+                <h3 class="text-blue-400 font-bold mb-3 text-sm">核心动力学参数</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-slate-800/50 p-2 rounded">
+                        <div class="text-gray-400 text-[10px]">腿长 (L/R)</div>
+                        <div class="text-lg font-mono text-emerald-400"><span id="val-l-leg">0.24</span>/<span id="val-r-leg">0.24</span>m</div>
+                    </div>
+                    <div class="bg-slate-800/50 p-2 rounded">
+                        <div class="text-gray-400 text-[10px]">估算速度</div>
+                        <div class="text-lg font-mono text-blue-400"><span id="val-v-filter">0.00</span>m/s</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card p-4 flex-1">
+                <h3 class="text-blue-400 font-bold mb-4 text-sm">控制与音频终端</h3>
+                <div class="mb-4">
+                    <label class="text-[10px] text-gray-400 block mb-1">机体语音</label>
+                    <div class="flex gap-2">
+                        <select id="audioSelect" class="bg-slate-800 text-xs rounded p-2 flex-1 border border-white/10 outline-none focus:border-purple-500">
+                            <option value="">加载中...</option>
+                        </select>
+                        <button onclick="playSelectedAudio()" class="bg-purple-600 hover:bg-purple-500 px-3 rounded text-xs transition-transform active:scale-90">播放</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="sendAction('stand', this)" class="bg-slate-700 hover:bg-blue-600 p-2 rounded text-xs transition-all active:scale-95">复位 (Stand)</button>
+                    <button onclick="sendAction('jump', this)" class="bg-slate-700 hover:bg-orange-600 p-2 rounded text-xs transition-all active:scale-95">跳跃 (Jump)</button>
+                    <button onclick="sendAction('emergency', this)" class="bg-red-900/40 hover:bg-red-600 p-2 rounded text-xs transition-all active:scale-95 col-span-2 border border-red-500/30">紧急停机 (STOP)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="detailModal" class="hidden fixed inset-0 bg-slate-950/95 z-50 flex flex-col p-8">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-2xl font-bold text-blue-400">姿态波形分析</h2>
+            <button onclick="closeDetailModal()" class="text-gray-400 hover:text-white text-3xl">✕</button>
+        </div>
+        <div id="detailChart" class="flex-1 w-full"></div>
+    </div>
+
+    <script>
+        // --- 1. Three.js 初始化与回弹逻辑 ---
+        const scene = new THREE.Scene();
+        const container3d = document.getElementById('robot-3d');
+        const camera = new THREE.PerspectiveCamera(70, container3d.clientWidth / container3d.clientHeight, 0.1, 100);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container3d.clientWidth, container3d.clientHeight);
+        container3d.appendChild(renderer.domElement);
+
+        // --- 图表初始化 ---
+        const trackChart = echarts.init(document.getElementById('trackChart'));
+        const detailChart = echarts.init(document.getElementById('detailModal').querySelector('#detailChart'));
+        // 轨迹图配置 (X-Y 平面)
+        let trackOption = {
+            tooltip: { trigger: 'axis' },
+            xAxis: { type: 'value', name: 'X (m)', scale: true, splitLine: {lineStyle: {color: '#334155'}} },
+            yAxis: { type: 'value', name: 'Y (m)', scale: true, splitLine: {lineStyle: {color: '#334155'}} },
+            series: [{
+                name: '运动轨迹',
+                type: 'line',
+                smooth: true,
+                data: [], // 这里存放 [x, y] 数据点
+                lineStyle: { color: '#60a5fa', width: 2 },
+                symbol: 'none'
+            }]
+        };
+
+        // 姿态波形配置 (时间-角度)
+        let detailOption = {
+            legend: {
+                data: ['Pitch', 'Roll'], // 1. 图例只留两个
+                textStyle: { color: '#ccc' }
+            },
+            xAxis: { type: 'time', splitLine: { show: false } },
+            yAxis: {
+                type: 'value',
+                name: '角度 (°)',
+                scale: true, // 2. 开启 scale，让 Y 轴自动聚焦在数据波动区间
+                splitLine: { lineStyle: { color: '#334155' } }
+            },
+            series: [
+                {
+                    name: 'Pitch',
+                    type: 'line',
+                    showSymbol: false,
+                    data: [],
+                    lineStyle: { color: '#a855f7' } // 紫色
+                },
+                {
+                    name: 'Roll',
+                    type: 'line',
+                    showSymbol: false,
+                    data: [],
+                    lineStyle: { color: '#3b82f6' } // 蓝色
+                }
+            ]
+        };
+        trackChart.setOption(trackOption);
+        detailChart.setOption(detailOption);
+
+        const DEFAULT_POS = { x: -7, y: 2, z: -3 };
+        const DEFAULT_TARGET = { x: -2, y: 0, z: 0 };
+        camera.position.set(DEFAULT_POS.x, DEFAULT_POS.y, DEFAULT_POS.z);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z);
+
+        let resetTimeout;
+        container3d.addEventListener('pointerdown', () => {
+            gsap.killTweensOf(camera.position);
+            gsap.killTweensOf(controls.target);
+            clearTimeout(resetTimeout);
+        });
+        window.addEventListener('pointerup', () => {
+            clearTimeout(resetTimeout);
+            resetTimeout = setTimeout(() => {
+                gsap.to(camera.position, { ...DEFAULT_POS, duration: 1.2, ease: "power2.inOut" });
+                gsap.to(controls.target, { ...DEFAULT_TARGET, duration: 1.2, ease: "power2.inOut" });
+            }, 800);
+        });
+
+        scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+        const light = new THREE.DirectionalLight(0xffffff, 1.5);
+        light.position.set(5, 10, 7);
+        scene.add(light);
+
+        let robotGroup = new THREE.Group();
+        scene.add(robotGroup);
+
+        // 1. 添加固定地板 (网格辅助器)
+        // 参数：大小 20, 细分 20 格
+        const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x222222);
+        scene.add(gridHelper);
+
+        // 2. 添加 XYZ 三轴辅助器
+        // 红色代表 X 轴, 绿色代表 Y 轴 (通常是高度), 蓝色代表 Z 轴
+        const axesHelper = new THREE.AxesHelper(5);
+        scene.add(axesHelper);
+
+        // 3. (可选) 给地板加一个半透明平面，增强空间感
+        const planeGeo = new THREE.PlaneGeometry(20, 20);
+        const planeMat = new THREE.MeshPhongMaterial({
+            color: 0x1e293b,
+            transparent: true,
+            opacity: 0.2,
+            side: THREE.DoubleSide
+        });
+        const ground = new THREE.Mesh(planeGeo, planeMat);
+        ground.rotation.x = -Math.PI / 2; // 水平铺放
+        gridHelper.position.y = 0;
+        ground.position.y = -0.01; // 略低于网格防止闪烁
+        scene.add(ground);
+
+        const loader = new THREE.GLTFLoader();
+        const dracoLoader = new THREE.DRACOLoader();
+        dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.1/');
+        loader.setDRACOLoader(dracoLoader);
+
+        loader.load('/static/robot-v2.glb', (gltf) => {
+            const model = gltf.scene;
+            model.traverse(n => { if (n.isMesh) { n.material.color = new THREE.Color(0x9333ea); n.material.metalness = 0.6; } });
+            // 先重置所有旋转，确保没有残留的倾斜
+            model.rotation.set(0, 0, 0);
+            model.rotation.x = -Math.PI / 2;
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3()).length();
+            model.position.sub(box.getCenter(new THREE.Vector3()));
+            const sc = 8 / size;
+            model.scale.set(sc, sc, sc);
+            robotGroup.add(model);
+
+            // --- 添加一个象征性的“车头”标志 (黄色金字塔) ---
+            const markerGeo = new THREE.ConeGeometry(0.3, 1.5, 4); // 半径, 高度, 四棱锥
+            const markerMat = new THREE.MeshPhongMaterial({ color: 0xffff00 }); // 亮黄色
+            const marker = new THREE.Mesh(markerGeo, markerMat);
+
+            // 将标志放在模型前方（假设 X 轴正半轴是前）
+            marker.position.set(0, 1, 2);
+            marker.rotation.x = Math.PI / 2; // 让尖角指向前方
+            robotGroup.add(marker);
+
+            // --- 调整：让模型整体站在地板上，而不是被切开 ---
+            // 根据包围盒计算，将整个 robotGroup 向上抬起一点
+            robotGroup.position.y = 1.1;
+        });
+
+        // --- 2. WebSocket 数据处理 ---
+        const ws = new WebSocket(`ws://${window.location.host}/ws`);
+        const sttTerminal = document.getElementById('stt-terminal');
+        const micProgressBar = document.getElementById('mic-progress');
+        const micDbVal = document.getElementById('mic-db-val');
+
+        // 定义数据缓存
+        let trackData = [];
+        let attitudeHistory = { pitch: [], roll: [], yaw: [] };
+        const MAX_POINTS = 200; // 轨迹显示最近200个点
+
+        ws.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                // 使用时间戳作为 X 轴（针对波形图）
+                const now = new Date().getTime();
+
+                // 1. 更新轨迹图 (检查 x_world 是否存在)
+                if (data.x_world !== undefined && data.y_world !== undefined) {
+                    trackData.push([data.x_world, data.y_world]);
+                    if (trackData.length > MAX_POINTS) trackData.shift();
+
+                    // 立即刷新图表
+                    trackChart.setOption({
+                        series: [{ data: trackData }]
+                    });
+                }
+
+                // 2. 更新姿态历史数据
+                if (data.pitch !== undefined) {
+                    // 将数据存入历史数组，用于 detailChart (模态框里的图)
+                    attitudeHistory.pitch.push([now, data.pitch]);
+                    attitudeHistory.roll.push([now, data.roll]);
+                    attitudeHistory.yaw.push([now, data.yaw || 0]);
+
+                    if (attitudeHistory.pitch.length > 100) {
+                        attitudeHistory.pitch.shift();
+                        attitudeHistory.roll.shift();
+                        attitudeHistory.yaw.shift();
+                    }
+
+                    // 如果波形窗口是可见的，则实时绘制
+                    if (!document.getElementById('detailModal').classList.contains('hidden')) {
+                        detailChart.setOption({
+                            series: [
+                                { data: attitudeHistory.pitch },
+                                { data: attitudeHistory.roll },
+                                { data: attitudeHistory.yaw }
+                            ]
+                        });
+                    }
+                }
+
+                // 更新 3D 姿态 (防抖动判断)
+                if (robotGroup && data.pitch !== undefined && data.roll !== undefined) {
+                    try {
+                        const currentYaw = data.yaw_world !== undefined ? data.yaw_world : (data.yaw || 0);
+                        // 1. 弧度转换
+                        const radP = data.pitch * (Math.PI / 180);
+                        const radR = data.roll * (Math.PI / 180);
+                        const radY = (data.yaw || 0) * (Math.PI / 180);
+
+                        // 2. 旋转顺序 (防止轴向耦合)
+                        robotGroup.rotation.order = 'YXZ';
+
+                        // 3. 重新对齐坐标轴 (解决你说的：Pitch 对应前后，Roll 对应左右)
+                        // 在 Three.js 默认坐标系中：
+                        // 绕 X 旋转是前后点头 (对应你数据里的 Pitch)
+                        // 绕 Z 旋转是左右摇摆 (对应你数据里的 Roll)
+                        // 如果之前是反的，按下面这个写：
+                        robotGroup.rotation.x = radP;  // 俯仰 (前后)
+                        robotGroup.rotation.z = radR; // 横滚 (左右)
+                        robotGroup.rotation.y = radY;  // 航向 (偏航)
+
+                        const yElem = document.getElementById('val-y');
+                        if (yElem) yElem.innerText = currentYaw.toFixed(1);
+                    } catch (err) {
+                        console.error("3D旋转计算出错:", err);
+                    }
+                }
+
+                // 更新麦克风音量条
+                if (data.mic !== undefined) {
+                    const raw = Math.abs(data.mic);
+                    const percent = Math.min((raw / 5000) * 100, 100);
+                    micProgressBar.style.width = `${percent}%`;
+                    micDbVal.innerText = `${Math.floor(raw)} (RMS)`;
+
+                    // 动态变色：音量过大变红
+                    if (percent > 80) micProgressBar.classList.replace('from-green-500', 'from-red-500');
+                    else micProgressBar.classList.replace('from-red-500', 'from-green-500');
+                }
+
+                // --- 3. 修改：更新语音识别文本 ---
+                // 对接 Python 后端广播的 manager.broadcast(json.dumps({"stt_text": text}))
+                if (data.stt_text) {
+                    addLogToTerminal(data.stt_text);
+                }
+
+                updateUI(data);
+            } catch(e) { console.error("WS数据错误", e); }
+        };
+
+        // --- 3. 辅助功能函数 ---
+        function addLogToTerminal(text) {
+            const line = document.createElement('div');
+            line.innerHTML = `<span class="opacity-50">[${new Date().toLocaleTimeString()}]</span> ${text}`;
+            sttTerminal.appendChild(line);
+            sttTerminal.scrollTop = sttTerminal.scrollHeight;
+        }
+
+        function sendAction(type, btn) {
+            if (ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({ action: type, timestamp: Date.now() }));
+            if(btn) {
+                btn.classList.add('btn-active');
+                setTimeout(() => btn.classList.remove('btn-active'), 200);
+            }
+        }
+
+        function playSelectedAudio() {
+            const filename = document.getElementById('audioSelect').value;
+            if (filename) {
+                // 修复：改回浏览器播放，路径请根据你的后端静态文件配置调整
+                const audio = new Audio(`/audio/${filename}`);
+                audio.play().catch(err => console.error("播放失败:", err));
+            }
+        }
+
+        function updateUI(data) {
+            if(data.pitch !== undefined) document.getElementById('val-p').innerText = data.pitch.toFixed(1);
+            if(data.roll !== undefined) document.getElementById('val-r').innerText = data.roll.toFixed(1);
+            if(data.l_leg !== undefined) document.getElementById('val-l-leg').innerText = data.l_leg.toFixed(2);
+            if(data.r_leg !== undefined) document.getElementById('val-r-leg').innerText = data.r_leg.toFixed(2);
+            if(data.v_filter !== undefined) document.getElementById('val-v-filter').innerText = data.v_filter.toFixed(2);
+        }
+
+        async function loadAudioList() {
+            try {
+                const res = await fetch('/list-audio');
+                const data = await res.json();
+                const sel = document.getElementById('audioSelect');
+                sel.innerHTML = data.audios.map(f => `<option value="${f}">${f}</option>`).join('');
+            } catch(e) { document.getElementById('audioSelect').innerHTML = '<option>无可用音频</option>'; }
+        }
+
+        function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+        animate();
+        loadAudioList();
+        // --- 将 resize 监听放在这里 ---
+        window.addEventListener('resize', () => {
+            // 确保图表实例存在才调用 resize
+            if (trackChart) trackChart.resize();
+            if (detailChart) detailChart.resize();
+
+            // 更新 3D 相机和渲染器
+            const width = container3d.clientWidth;
+            const height = container3d.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        });
+        function openDetailModal() { document.getElementById('detailModal').classList.remove('hidden'); }
+        function openDetailModal() {
+            document.getElementById('detailModal').classList.remove('hidden');
+            // 关键点：延迟一小会儿等 DOM 显示后再 resize
+            setTimeout(() => {
+                detailChart.resize();
+            }, 100);
+        }
+        function closeDetailModal() { document.getElementById('detailModal').classList.add('hidden'); }
+    </script>
+</body>
+</html>

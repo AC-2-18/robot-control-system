@@ -1,0 +1,53 @@
+# 忽略编译输出文件
+*.o
+*.obj
+*.hex
+*.axf
+*.elf
+*.map
+*.lst
+*.dep
+*.d
+*.crf
+
+# 忽略IDE文件
+*.uvprojx
+*.uvguix.*
+*.uvoptx
+*.sct
+*.bak
+*.lnp
+*.htm
+
+# 忽略临时文件
+.JLinkLog.txt
+EventRecorderStub.scvd
+JLinkSettings.ini
+
+# 忽略构建目录
+build/
+DebugConfig/
+RTE/
+
+# 忽略大型二进制文件（除了必要的音频文件）
+*.rar
+*.zip
+*.docx
+*.xlsx
+*.png
+
+# 忽略Python缓存
+__pycache__/
+*.pyc
+
+# 忽略Node_modules（如果存在）
+node_modules/
+
+# 允许的音频文件（项目必需）
+!esp32-audio-project/mp3_data/*.mp3
+!esp32-audio-project/mp3_data/*.wav
+
+# 允许的文档文件
+!docs/*.png
+!docs/*.xlsx
+!docs/*.docx
