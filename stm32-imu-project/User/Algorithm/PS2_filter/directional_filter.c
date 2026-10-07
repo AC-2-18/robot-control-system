@@ -2,7 +2,7 @@
 //根据摇杆移动方向动态一阶低通滤波
 
 // 静态变量：封装滤波状态，避免全局污染
-static float filtered = 0.0f;
+float filtered = 0.0f;
 //static float last_raw = 0.0f;
 
 /**

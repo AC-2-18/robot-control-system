@@ -51,3 +51,10 @@ node_modules/
 !docs/*.png
 !docs/*.xlsx
 !docs/*.docx
+
+# STM32 机体工程：保留唯一构建入口，忽略本地过程与调试产物
+!stm32-imu-project/MDK-ARM/CtrlBoard-H7_IMU.uvprojx
+/stm32-imu-project/work/
+/stm32-imu-project/%SystemDrive%/
+/stm32-imu-project/MDK-ARM/CtrlBoard-H7_IMU/
+/stm32-imu-project/MDK-ARM/JLinkLog.txt

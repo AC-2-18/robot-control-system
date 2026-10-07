@@ -59,6 +59,10 @@ void mahony_update(struct MAHONY_FILTER_t *mahony_filter)
 										+mahony_filter->acc.y * mahony_filter->acc.y 
 										+mahony_filter->acc.z * mahony_filter->acc.z);
 	
+    if (normalise < 0.0001f)
+    {
+        return;
+    }
     mahony_filter->acc.x =mahony_filter->acc.x/ normalise;
 	  mahony_filter->acc.y =mahony_filter->acc.y/normalise;   
     mahony_filter->acc.z =mahony_filter->acc.z/normalise;
@@ -111,7 +115,12 @@ void mahony_update(struct MAHONY_FILTER_t *mahony_filter)
 void mahony_output(struct MAHONY_FILTER_t *mahony_filter)
 {
     /*¼ÆËãroll pitch yaw Å·À­½Ç*/
-    mahony_filter->pitch = -asinf(mahony_filter->rMat[2][0]); 
+    {
+        float asinf_arg = mahony_filter->rMat[2][0];
+        if (asinf_arg > 1.0f) asinf_arg = 1.0f;
+        if (asinf_arg < -1.0f) asinf_arg = -1.0f;
+        mahony_filter->pitch = -asinf(asinf_arg);
+    }
     mahony_filter->roll = atan2f(mahony_filter->rMat[2][1], mahony_filter->rMat[2][2]) ;
     mahony_filter->yaw = atan2f(mahony_filter->rMat[1][0], mahony_filter->rMat[0][0]) ;
 }

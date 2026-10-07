@@ -210,8 +210,8 @@ float theta_format(float Ang)
 
 int float_rounding(float raw)
 {
-    static int integer;
-    static float decimal;
+    int integer;
+    float decimal;
     integer = (int)raw;
     decimal = raw - integer;
     if (decimal > 0.5f)
@@ -246,7 +246,7 @@ void OLS_Init(Ordinary_Least_Squares_t *OLS, uint16_t order)
   */
 void OLS_Update(Ordinary_Least_Squares_t *OLS, float deltax, float y)
 {
-    static float temp = 0;
+    float temp = 0;
     temp = OLS->x[1];
     for (uint16_t i = 0; i < OLS->Order - 1; ++i)
     {
@@ -289,7 +289,7 @@ void OLS_Update(Ordinary_Least_Squares_t *OLS, float deltax, float y)
   */
 float OLS_Derivative(Ordinary_Least_Squares_t *OLS, float deltax, float y)
 {
-    static float temp = 0;
+    float temp = 0;
     temp = OLS->x[1];
     for (uint16_t i = 0; i < OLS->Order - 1; ++i)
     {
@@ -344,7 +344,7 @@ float Get_OLS_Derivative(Ordinary_Least_Squares_t *OLS)
   */
 float OLS_Smooth(Ordinary_Least_Squares_t *OLS, float deltax, float y)
 {
-    static float temp = 0;
+    float temp = 0;
     temp = OLS->x[1];
     for (uint16_t i = 0; i < OLS->Order - 1; ++i)
     {

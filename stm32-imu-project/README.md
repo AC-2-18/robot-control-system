@@ -1,57 +1,35 @@
-# STM32 H7 IMU Project
+# 轮腿自平衡机器人 STM32 机体工程
 
-这是一个基于STM32H7的惯性测量单元(IMU)项目，主要用于机器人姿态检测和运动控制。
+本目录包含 STM32H723ZG 双轮腿机器人的机体控制工程：BMI088 姿态解算、VMC/LQR 平衡控制、PS2 遥控、FDCAN 电机驱动与 UART7 里程计输出。
 
-## 项目概述
+**最近更新：2026-10-07。** 已同步最新机体源码，补齐 Keil 工程入口。ESP32 和网页端保持原版本。
 
-- **处理器**: STM32H7系列
-- **传感器**: BMI088 (加速度计和陀螺仪)
-- **通信**: FDCAN总线
-- **操作系统**: FreeRTOS
-- **滤波算法**: 卡尔曼滤波和Mahony滤波
+- [本次更新说明：变化、参数、验证与已知问题](outputs/STM32机体更新说明_2026-10-07.md)
+- [修改历史与问题记录](outputs/修改与问题记录.md)
 
-## 项目结构
+## 编译入口
 
-```
-stm32-imu-project/
-├── Core/                   # 核心代码
-│   ├── Inc/               # 头文件
-│   └── Src/               # 源文件
-├── Drivers/               # 驱动程序
-│   ├── CMSIS/             # CMSIS核心库
-│   └── STM32H7xx_HAL_Driver/ # STM32 HAL驱动
-├── User/                  # 用户应用代码
-│   ├── Algorithm/         # 算法实现
-│   ├── APP/               # 应用程序
-│   ├── Bsp/               # 板级支持包
-│   ├── Controller/        # 控制器
-│   ├── Devices/           # 设备驱动
-│   └── Lib/               # 库文件
-└── README.md
-```
+打开 `MDK-ARM/CtrlBoard-H7_IMU.uvprojx`，选择 `CtrlBoard-H7_IMU` 并执行 Rebuild。当前工程使用 ARM Compiler 5.06 update 7、STM32H7xx_DFP 3.1.1 与 CMSIS 5.8.0；详见更新说明。
 
-## 主要功能
+| 目录/文件 | 用途 |
+|---|---|
+| `Core/` | CubeMX 生成的初始化、HAL 接口、FreeRTOS 任务入口 |
+| `User/APP/` | INS、左右底盘、速度观测、PS2、里程计任务 |
+| `User/Algorithm/` | VMC、LQR 增益计算、PID、Mahony、滤波算法 |
+| `User/Devices/` / `User/Bsp/` | BMI088、电机驱动与板级支持 |
+| `Drivers/` / `Middlewares/` | HAL、CMSIS/DSP、FreeRTOS |
+| `MDK-ARM/` | Keil 工程与 STM32H723 启动汇编 |
+| `CtrlBoard-H7_IMU.ioc` | CubeMX 外设与时钟配置 |
+| `outputs/` | 版本更新说明及修改/问题记录 |
 
-1. **传感器初始化**: BMI088传感器初始化和配置
-2. **数据采集**: 实时采集加速度和角速度数据
-3. **滤波处理**: 使用卡尔曼滤波和Mahony滤波算法处理传感器数据
-4. **CAN通信**: 通过FDCAN总线与其他设备通信
-5. **实时控制**: 基于FreeRTOS的实时任务调度
+## 当前功能与限制
 
-## 编译和运行
+支持行进同时转向、自动侧倾、X 键停机重启，以及提起后对 yaw/位置/速度反馈的等待与渐进恢复。当前源码已完成本次全量编译、链接与落地状态机软件测试，未做本次烧录或实机测试。
 
-使用Keil MDK-ARM或其他STM32开发环境编译项目。
+**触地判断仍有已登记的误判问题（BUG-006）。** 落地等待期间仍保留部分平衡和腿部输出；该功能不代表空中全部电机断动力。具体行为、参数与待验证事项请先阅读更新说明。
 
-## 文件说明
+## 硬件与通信
 
-- `main.c`: 主程序入口
-- `BMI088driver.h/c`: BMI088传感器驱动
-- `kalman_filter.h/c`: 卡尔曼滤波实现
-- `mahony_filter.h/c`: Mahony滤波实现
-- `can_bsp.h/c`: CAN总线实现
+主控 STM32H723ZG，BMI088 使用 SPI2；右侧电机 FDCAN1、左侧电机 FDCAN2，关节 DM4310、轮毂 DM6215；PS2 使用 GPIO 模拟 SPI；UART7 向 ESP32 输出里程计。当前 UART 帧与结构体布局保持旧版兼容。
 
-## 依赖
-
-- STM32H7 HAL库
-- FreeRTOS
-- BMI088驱动库
+源文件包含历史 GBK 与 UTF-8 编码，阅读中文注释时请使用对应编码。个人 IDE 配置、调试日志和编译产物不纳入版本管理。

@@ -179,6 +179,9 @@ uint8_t ground_detectionL(vmc_leg_t *vmc,INS_t *ins)
 
 float LQR_K_calc(float *coe,float len)
 {
+   // 多项式仅在 0.071~0.20m 范围内拟合有效
+   if (len < 0.071f) len = 0.071f;
+   if (len > 0.20f)  len = 0.20f;
    
   return coe[0]*len*len*len+coe[1]*len*len+coe[2]*len+coe[3];
 }

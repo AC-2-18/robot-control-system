@@ -3,9 +3,12 @@
 #include "fdcan.h"
 #include "arm_math.h"
 
-float Hex_To_Float(uint32_t *Byte,int num)//十六进制到浮点数
+float Hex_To_Float(uint32_t *Byte,int num)
 {
-	return *((float*)Byte);
+	float result;
+	memcpy(&result, Byte, sizeof(float));
+	(void)num;
+	return result;
 }
 
 uint32_t FloatTohex(float HEX)//浮点数到十六进制转换
